@@ -1,0 +1,1 @@
+setup_id,run_id,pass_id,range_id,local_datetime,acoustic_file,reference_file_or_channel,rx_channel,fs_hz,waveform_file,tx_setting,rx_gain_db,trigger_or_clock,tx_depth_m,rx_depth_m,horizontal_range_m,lateral_offset_m,distance_m,distance_uncertainty_m,valid_pings,total_pings,median_lag_samples,profile_ids,use_for_fit,notes

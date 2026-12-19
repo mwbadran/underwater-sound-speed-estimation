@@ -1,0 +1,22 @@
+# Keep filled logs, recordings and profiler exports local.
+data/*
+!data/*_template.csv
+*.wav
+*.flac
+*.mat
+*.bin
+*.npy
+*.npz
+
+# Only the reproducible example plot belongs in the README.
+results/*
+!results/simulation.png
+
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.vscode/

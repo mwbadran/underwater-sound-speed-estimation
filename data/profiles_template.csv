@@ -1,0 +1,1 @@
+setup_id,profile_id,local_datetime,position,phase,instrument,stated_accuracy_m_per_s,native_file,export_file,depth_m,speed_m_per_s,temp_C_if_available,salinity_if_available,notes
