@@ -82,10 +82,10 @@ def analyze(folder, comparison=None):
     halves = [speed(x, medians(delays, part)) for part in (slice(5), slice(5, 10))]
     omitted = [speed(np.delete(x, i), np.delete(y, i)) for i in range(len(x))]
     lines = [
-        "# Why the pool estimate differs from the comparison speed",
+        "# Pool estimate and sensitivity to measurement errors",
         "",
-        f"The five horizontal distances give **{measured:,.1f} m/s**. This is "
-        f"**{100*(measured/c-1):+.1f}%** relative to {c:,.1f} m/s, {source}. "
+        f"The five horizontal distances give **{measured:,.3f} m/s**. The difference is "
+        f"**{measured-c:+,.3f} m/s ({100*(measured/c-1):+.2f}%)** relative to {c:,.3f} m/s, {source}. "
         "All 56 chirps were detected. The fit uses five positions, each represented "
         "by the median of ten chirps. The two three-chirp reference groups set the clock correction.",
         "",
@@ -146,9 +146,12 @@ def analyze(folder, comparison=None):
         f"- Leaving out each of A–E in turn gives results from {min(omitted):,.0f} to {max(omitted):,.0f} m/s.",
         "",
         "These are sensitivity checks on a single run. They share the same geometry and timing assumptions. "
-        "Keep the original estimate and use the independent profiler reading for the final comparison. "
+        "The comparison speed is used only to quantify the discrepancy and test hypothetical explanations. "
         "The data cannot identify one cause or establish a unique correction.",
     ]
+    if comparison is None and profiler and summary.get("profiler_utc"):
+        lines[3:3] = ["", f"The device reading was recorded at {summary['profiler_utc']}. "
+                      "Its depth relative to the acoustic path is unconfirmed."]
     return "\n".join(lines) + "\n"
 
 

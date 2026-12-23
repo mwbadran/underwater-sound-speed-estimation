@@ -1,7 +1,7 @@
 """Analyze one recorded 596-second chirp sequence with reference groups."""
 import argparse
 import csv
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import html
 import json
 from pathlib import Path
@@ -66,7 +66,7 @@ def prefix_check(spans, groups, template_file, starts, ranges, fs):
     return rows
 
 
-def plots(out, groups, delays, traces, ranges, labels, starts, flags, fit):
+def plots(out, groups, delays, traces, ranges, labels, starts, flags, fit, profiler=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -87,12 +87,18 @@ def plots(out, groups, delays, traces, ranges, labels, starts, flags, fit):
     x = np.linspace(min(ranges), max(ranges), 100)
     axes[1].plot(x, fit["slope_us_m"] * x + fit["intercept_us"], "--", color="#173b50",
                  label=f"Fit: {fit['speed_m_s']:.1f} m/s")
+    if profiler is not None:
+        # Only the slope is known. Center the comparison at the data centroid.
+        axes[1].plot(x, medians.mean() + (x-ranges.mean()) * 1e6 / profiler,
+                     color="#b24f1c", linewidth=1.3,
+                     label=f"Device slope: {profiler:,.3f} m/s (centered)")
     for name, x, y in zip(labels[1:-1], ranges, medians):
-        axes[1].annotate(name, (x, y), xytext=(5,-14), textcoords="offset points")
+        offset = (0, 9) if name in ("A", "B") else (5, -14)
+        axes[1].annotate(name, (x, y), xytext=offset, textcoords="offset points")
     axes[1].set(xlabel="Recorded horizontal distance (m)", ylabel="Clock-corrected delay (µs)",
                 title="Provisional speed from five positions")
     axes[1].grid(alpha=.2)
-    axes[1].legend(loc="upper left")
+    axes[1].legend(loc="upper left", fontsize=9)
     fig.savefig(out / "delay_fit.png", dpi=180)
     plt.close(fig)
     fig, ax = plt.subplots(figsize=(9.4, 4.7), constrained_layout=True)
@@ -118,12 +124,29 @@ def main():
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profiler-speed", type=float, help="Independent profiler measurement, m/s")
+    parser.add_argument("--profiler-utc", help="Device reading time, ISO 8601 in UTC")
+    parser.add_argument("--profiler-pressure-dbar", type=float, help="Displayed pressure in dbar")
+    parser.add_argument("--profiler-temperature-c", type=float, help="Displayed temperature in degrees Celsius")
     args = parser.parse_args()
     ranges = np.asarray(args.ranges)
     if not np.isfinite(ranges).all() or min(ranges) <= 0 or len(set(ranges)) != 5:
         parser.error("Enter five distinct positive measured ranges")
-    if args.profiler_speed is not None and args.profiler_speed <= 0:
+    if args.profiler_speed is not None and not (np.isfinite(args.profiler_speed) and args.profiler_speed > 0):
         parser.error("Enter a positive measured profiler speed")
+    device_values = (args.profiler_pressure_dbar, args.profiler_temperature_c)
+    if any(v is not None and not np.isfinite(v) for v in device_values):
+        parser.error("Device readings must be finite")
+    if args.profiler_speed is None and any(v is not None for v in (*device_values, args.profiler_utc)):
+        parser.error("Device metadata requires --profiler-speed")
+    device_time = None
+    if args.profiler_utc is not None:
+        try:
+            device_time = datetime.fromisoformat(args.profiler_utc.replace("Z", "+00:00"))
+        except ValueError:
+            parser.error("Use an ISO date and time for --profiler-utc")
+        if device_time.tzinfo is None:
+            device_time = device_time.replace(tzinfo=timezone.utc)
+        device_time = device_time.astimezone(timezone.utc)
     starts = lr.STARTS_10MIN
     labels = ["R start", *("EDCBA" if args.reverse else "ABCDE"), "R end"]
     args.output.mkdir(parents=True, exist_ok=True)
@@ -174,18 +197,49 @@ def main():
                   reference_range_m=None, assumptions=["reference returned to same mark",
                       "linear relative clock drift", "horizontal ranges approximate acoustic ranges",
                       "selected matched peak corresponds to consistent propagation path"])
+    comparison = "<p>Profiler reading pending.</p>"
     if args.profiler_speed is not None:
-        result["profiler_difference_percent"] = 100*(fit["speed_m_s"]-args.profiler_speed)/args.profiler_speed
+        speed = args.profiler_speed
+        diff = fit["speed_m_s"] - speed
+        obs_us = float(medians[-1] - medians[0])
+        pred_us = float((ranges[-1] - ranges[0]) * 1e6 / speed)
+        result.update(profiler_difference_m_s=diff, profiler_absolute_difference_m_s=abs(diff),
+                      profiler_difference_percent=100*diff/speed,
+                      profiler_temperature_c=args.profiler_temperature_c,
+                      profiler_pressure_dbar=args.profiler_pressure_dbar,
+                      profiler_depth_m=None, profiler_utc=None, profiler_seconds_from_last_match=None,
+                      endpoint_delay_change_us=obs_us, profiler_endpoint_delay_change_us=pred_us)
+        details = []
+        if device_time is not None:
+            gap = (device_time-datetime.fromisoformat(result["last_match_utc"])).total_seconds()
+            result.update(profiler_utc=device_time.isoformat(), profiler_seconds_from_last_match=gap)
+            minutes, seconds = divmod(round(abs(gap)), 60)
+            relation = "after" if gap >= 0 else "before"
+            details.append(f"{device_time:%Y-%m-%d %H:%M:%S} UTC ({minutes} min {seconds} s {relation} the last matched chirp)")
+        if args.profiler_temperature_c is not None:
+            details.append(f"{args.profiler_temperature_c:.3f} °C")
+        if args.profiler_pressure_dbar is not None:
+            details.append(f"{args.profiler_pressure_dbar:.3f} dbar")
+        context = "<p>" + " · ".join(details) + "</p>" if details else ""
+        comparison = f"""<h2>Independent device comparison</h2>
+<p>The acoustic estimate was <strong>{diff:+,.3f} m/s ({100*diff/speed:+.2f}%)</strong> relative to the
+device reading of <strong>{speed:,.3f} m/s</strong>. The fit used only the recorded delays and horizontal marks.</p>
+{context}
+<p>The measurement depth is unconfirmed. The device line below uses the measured sound speed and
+passes through the mean distance and delay so that the slopes can be compared.</p>
+<p>From {labels[1]} to {labels[-2]}, the delay changed by {obs_us:.2f} µs.
+The nominal distance change at the device speed predicts {pred_us:.2f} µs.
+The difference is {obs_us-pred_us:+.2f} µs. This endpoint check is separate from the five-position fit.</p>"""
     (args.output/"summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    plots(args.output,groups,delays,traces,ranges,labels,starts,flags,fit)
+    plots(args.output,groups,delays,traces,ranges,labels,starts,flags,fit,args.profiler_speed)
     rows = "".join(f"<tr><td>{html.escape(row[0])}</td><td>{'Unknown' if row[3] is None else f'{row[3]:.2f}'}</td><td>{row[4]}</td><td>{row[5]:.2f}</td><td>{row[6]:.2f}</td><td>{html.escape(row[8]) or 'No timing flag'}</td></tr>" for row in summaries)
-    comparison = ("Profiler reading pending." if args.profiler_speed is None else
-                  f"Profiler {args.profiler_speed:.1f} m/s; signed difference {result['profiler_difference_percent']:+.1f}%.")
     page = f"""<!doctype html><meta charset="utf-8"><title>Pool run measurement</title>
 <style>body{{max-width:980px;margin:28px auto;font:16px system-ui;color:#183949}}td,th{{padding:9px 14px;text-align:left;border-bottom:1px solid #cadbdc}}img{{width:100%}}h2{{color:#087679}}</style>
-<h1>One hydrophone - 596-second run</h1><h2>Provisional speed {fit['speed_m_s']:.1f} m/s</h2>
-<p>{len(pings)} matched chirps. Recorder sequence continuity passed across the run. First matched timestamp {summaries[0][2]}. Relative rate difference {ppm:.3f} ppm. Fit residual RMS {fit['residual_rms_us']:.2f} µs; R² {fit['r_squared']:.4f}.</p>
-<p>Reference range was unmeasured; reference pings anchor the steady timing correction and are excluded from the distance fit. Horizontal distances are used as approximate direct ranges. {comparison} Independent calibration and a reverse or stationary run remain necessary to quantify systematic error.</p>
+<h1>One hydrophone · 596-second run</h1><h2>Provisional speed {fit['speed_m_s']:,.3f} m/s</h2>
+<p>{len(pings)} matched chirps. Recorder sequence continuity passed across the run. First matched timestamp {summaries[0][2]}. Relative rate difference {ppm:.3f} ppm. Fit residual RMS {fit['residual_rms_us']:.2f} µs. R² {fit['r_squared']:.4f}.</p>
+{comparison}
+<h2>Travel time by position</h2>
+<p>The unmeasured reference range is excluded from the distance fit. The reference groups anchor the clock correction. Horizontal distances approximate the actual path lengths. This run cannot uniquely separate errors in positioning, timing and peak selection.</p>
 <table><tr><th>Mark</th><th>Range (m)</th><th>Pings</th><th>Delay (µs)</th><th>Spread (µs)</th><th>Checks</th></tr>{rows}</table>
 <h2>Timing and distance</h2><img src="delay_fit.png" alt="Recorded timing and distance fit">
 <h2>Correlation peaks</h2><img src="correlation_peaks.png" alt="Correlation peak shapes">

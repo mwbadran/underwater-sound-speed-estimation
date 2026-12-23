@@ -8,7 +8,9 @@ We estimate the speed of sound from changes in chirp arrival time as a hydrophon
 
 ## Pool experiment · 22 December 2026
 
-**Provisional estimate of 1,690.7 m/s** using the horizontal distance marks. We detected all 56 chirps in a single forward run. An independent profiler comparison is pending.
+The fit to the five horizontal marks gave **1,690.669 m/s**. This is **180.074 m/s higher (+11.92%)** than the independent device reading of **1,510.595 m/s**. We recovered all 56 chirps in one forward run. The device reading was used only for comparison after fitting.
+
+The device displayed 15.282 °C and 0.091 dbar at 15:15:35 UTC, about 44 minutes after the final matched chirp at 14:31:12 UTC. The measurement depth relative to the acoustic path is unconfirmed. The displayed digits preserve the comparison calculation. They do not establish the accuracy of either instrument.
 
 The transmitter played one continuous 596 s sequence of 3–8 kHz chirps. A mono hydrophone recorded at 256 kHz. Three chirps at the closest reference position opened the run. We then held the hydrophone at five marks for ten chirps each and returned to the reference position for the last three chirps.
 
@@ -21,6 +23,8 @@ The transmitter played one continuous 596 s sequence of 3–8 kHz chirps. A mono
 | E | 90 cm | 445.47 µs |
 
 The reference groups 593 s apart provide a linear estimate of relative clock drift. Their separation from the transmitter was unmeasured. The fit uses a free intercept and only the five marks. Its slope is 591.48 µs/m, with a residual RMS of 5.70 µs and R² of 0.9954. The timing fit assumes that the reference separation was the same at both ends.
+
+From A to E, the delay increased by 241.46 µs. A 40 cm increase in path length at the device speed would take 264.80 µs. This 23.34 µs difference compares only the endpoints. The reported speed uses all five marks.
 
 ### What the recordings support
 
@@ -45,14 +49,16 @@ TX="data/TX_3-8kHz_596s.wav"
 OUT="results/forward_20261222"
 python src/generate_10min_signal.py --output "$TX"
 python src/analyze_continuous_run.py --recordings "$RAW_DIR" --template "$TX" \
-  --start 2026-12-22T14:21:25 --ranges 0.50 0.60 0.70 0.80 0.90 --output "$OUT"
+  --start 2026-12-22T14:21:25 --ranges 0.50 0.60 0.70 0.80 0.90 --output "$OUT" \
+  --profiler-speed 1510.595 --profiler-utc 2026-12-22T15:15:35Z \
+  --profiler-pressure-dbar 0.091 --profiler-temperature-c 15.282
 python src/timing_checks.py --recordings "$RAW_DIR" --template "$TX" --folder "$OUT"
 python src/forward_sensitivity.py "$OUT"
 ```
 
 The UTC start is an approximate search time. The analyzer finds the actual arrivals and checks sample continuity. Open `report.html` for the main fit and `timing_checks.html` for the early arrival and motion checks. The early-cycle timing windows are specific to this recording setup.
 
-The fit and timing checks use no target speed. The separate `forward_sensitivity.md` report uses a hypothetical 1,500 m/s comparison when no profiler reading is available. To use a measured reading, add `--profiler-speed` followed by its value in m/s to the analysis command and rerun the checks.
+The fit and timing checks use no target speed. The `forward_sensitivity.md` report reads the independent device speed from `summary.json` for the sensitivity calculations. Omitting all four profiler arguments leaves the acoustic estimate unchanged and makes the sensitivity report use a labeled hypothetical comparison.
 
 ## Simulation
 
@@ -144,7 +150,7 @@ This prints the fitted speed, offset and residuals. It saves `results/fit.png`. 
 ## Remaining work
 
 - Review any setup photos or measured mounting dimensions for evidence of the actual path lengths.
-- Compare the provisional estimate with the profiler reading at the measurement depth once available. Report the signed, absolute and percentage differences.
+- Check whether the device measurement and the acoustic path were at the same depth using any surviving lab notes.
 - Document the uncertainty from geometry, reference placement and timing in the final report.
 
 Keep raw data and filled logs under `data/`. Git ignores everything there except blank templates. Share recordings separately using storage approved by the lab.
