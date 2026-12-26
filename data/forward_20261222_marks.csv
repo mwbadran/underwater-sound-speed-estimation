@@ -1,0 +1,6 @@
+mark,scheduled_s,horizontal_range_m,pings,median_delay_us
+A,123,0.50,10,204.01
+B,208,0.60,10,262.97
+C,293,0.70,10,313.30
+D,378,0.80,10,371.54
+E,463,0.90,10,445.47

@@ -8,9 +8,13 @@ We estimate the speed of sound from changes in chirp arrival time as a hydrophon
 
 ## Pool experiment · 22 December 2026
 
-The fit to the five horizontal marks gave **1,690.669 m/s**. This is **180.074 m/s higher (+11.92%)** than the independent device reading of **1,510.595 m/s**. We recovered all 56 chirps in one forward run. The device reading was used only for comparison after fitting.
+The fit to the five horizontal marks gave **1,691 m/s, with a 95% interval of 1,502 to 1,933 m/s**. The independent device read **1,510.6 m/s**, which is 180 m/s (11.9%) lower and just inside that interval (p = 0.056). We recovered all 56 chirps in one forward run. The device reading was used only for comparison after fitting.
 
-The device displayed 15.282 °C and 0.091 dbar at 15:15:35 UTC, about 44 minutes after the final matched chirp at 14:31:12 UTC. The measurement depth relative to the acoustic path is unconfirmed. The displayed digits preserve the comparison calculation. They do not establish the accuracy of either instrument.
+The interval is wide because the marks span only 40 cm. The five medians scatter about the line by 7.4 µs, equal to about 1.2 cm of path, and that is enough to move the speed by hundreds of m/s. The interval covers this random scatter only. A shared offset, an echo or a moved reference would shift the result without widening it.
+
+![Left, delay against distance for five marks with the fitted line, its 95% band and the slope expected at the device speed. Right, the acoustic estimate with its wide interval, and the device reading near the lower end.](results/uncertainty.png)
+
+The device displayed 15.282 °C and 0.091 dbar at 15:15:35 UTC, about 44 minutes after the final matched chirp at 14:31:12 UTC. The measurement depth relative to the acoustic path is unconfirmed. For seawater at that temperature and 35 to 40 ppt salinity, the Mackenzie (1981) equation gives 1,507.6 to 1,513.5 m/s, which agrees with the device. This assumes the pool holds seawater.
 
 The transmitter played one continuous 596 s sequence of 3–8 kHz chirps. A mono hydrophone recorded at 256 kHz. Three chirps at the closest reference position opened the run. We then held the hydrophone at five marks for ten chirps each and returned to the reference position for the last three chirps.
 
@@ -22,7 +26,7 @@ The transmitter played one continuous 596 s sequence of 3–8 kHz chirps. A mono
 | D | 80 cm | 371.54 µs |
 | E | 90 cm | 445.47 µs |
 
-The reference groups 593 s apart provide a linear estimate of relative clock drift. Their separation from the transmitter was unmeasured. The fit uses a free intercept and only the five marks. Its slope is 591.48 µs/m, with a residual RMS of 5.70 µs and R² of 0.9954. The timing fit assumes that the reference separation was the same at both ends.
+The reference groups 593 s apart provide a linear estimate of relative clock drift. Their separation from the transmitter was unmeasured. The fit uses a free intercept and only the five marks. Its slope is 591.5 ± 23.3 µs/m (one standard error, three degrees of freedom), with a residual RMS of 5.70 µs. R² is 0.9954, but a high R² does not show that the speed is accurate. The timing fit assumes that the reference separation was the same at both ends.
 
 From A to E, the delay increased by 241.46 µs. A 40 cm increase in path length at the device speed would take 264.80 µs. This 23.34 µs difference compares only the endpoints. The reported speed uses all five marks.
 
@@ -37,6 +41,22 @@ From A to E, the delay increased by 241.46 µs. A 40 cm increase in path length 
 Later arrivals generally coincided with weaker signals during the holds. Motion and changing propagation paths could both contribute. Both reference groups had competing peaks. The final group was about 8.6% stronger over the early cycles. Amplitude alone cannot establish how far the hydrophone moved.
 
 Every 10 cm step occurred 85 s later, so a residual timing trend can mimic a change in propagation time. The true three-dimensional distances were not independently measured. These checks do not establish a unique correction or verify absolute accuracy.
+
+### What could explain the difference
+
+We ran the same analysis on synthetic recordings with a true speed of 1,510.6 m/s and one error added at a time.
+
+| Case | Analysis result | Reading |
+| --- | ---: | --- |
+| No error, 6 ppm clock difference | 1,510.3 m/s | The processing itself is unbiased |
+| Steady change in clock rate, 30 µs at mid-run | 1,510.8 m/s | Cancels, because the marks are centred in the run |
+| Final reference 7.4 cm farther away | 1,688.8 m/s | Would explain the whole difference |
+| 25 cm perpendicular offset | 1,609.6 m/s | Would explain about half |
+| Surface echo, both instruments 0.2 m deep | 1,595.6 m/s | No warning flag, R² 1.0000 |
+| Surface echo, both instruments 0.3 m deep | 1,060.2 m/s | Flagged |
+| Surface echo, both instruments 1.5 m deep | 1,511.8 m/s | Negligible |
+
+The echo cases assume a perfect surface reflection, so they show the possible size of the effect. At A the delay is 204 µs, or about 31 cm of path beyond the reference. If the reference sat on the same line as the marks, this limits a shared offset to about 22 cm, which lowers the estimate to no less than about 1,607 m/s. An offset alone therefore does not reach the device value. The stronger final reference group also does not suggest a larger final gap, although amplitude is weak evidence.
 
 ### Reproduce the forward analysis
 
@@ -59,6 +79,39 @@ python src/forward_sensitivity.py "$OUT"
 The UTC start is an approximate search time. The analyzer finds the actual arrivals and checks sample continuity. Open `report.html` for the main fit and `timing_checks.html` for the early arrival and motion checks. The early-cycle timing windows are specific to this recording setup.
 
 The fit and timing checks use no target speed. The `forward_sensitivity.md` report reads the independent device speed from `summary.json` for the sensitivity calculations. Omitting all four profiler arguments leaves the acoustic estimate unchanged and makes the sensitivity report use a labeled hypothetical comparison.
+
+### Uncertainty, tests and planning
+
+The five published medians are in `data/forward_20261222_marks.csv`, so the headline, interval and figure can be reproduced without the recordings.
+
+```sh
+python src/uncertainty.py data/forward_20261222_marks.csv --device 1510.595 --temperature 15.282
+```
+
+It also accepts the `group_delays.csv` files written by the analyzer. Give an outward and a return pass together, with `--drift`, to separate a leftover clock rate from sound speed.
+
+To repeat a synthetic check, write a recording with a known speed and pass it to `analyze_continuous_run.py`. It needs about 330 MB of disk space.
+
+```sh
+python src/synthetic_run.py data/synthetic --speed 1510.595 --reference-end 0.474
+```
+
+Before booking a retest, predict what a set of marks can achieve.
+
+```sh
+python src/design_check.py --marks 0.5 1 1.5 2 2.5 --passes 2 --depth 1.5
+```
+
+| Marks | Passes | Expected 95% interval |
+| --- | ---: | ---: |
+| 0.5 to 0.9 m, as used | 1 | ± 167 m/s |
+| 0.5 to 2.5 m | 2 | ± 18 m/s |
+| 1 to 4 m | 2 | ± 12 m/s |
+| 2 to 8 m | 2 | ± 6 m/s |
+
+These assume the same 1.1 cm placement scatter. Echo bias is separate and depends on depth.
+
+Run the tests with `python -m pip install pytest` and `python -m pytest -q`.
 
 ## Simulation
 
@@ -149,8 +202,10 @@ This prints the fitted speed, offset and residuals. It saves `results/fit.png`. 
 
 ## Remaining work
 
-- Review any setup photos or measured mounting dimensions for evidence of the actual path lengths.
-- Check whether the device measurement and the acoustic path were at the same depth using any surviving lab notes.
-- Document the uncertainty from geometry, reference placement and timing in the final report.
+- Find the depth of both instruments, any sideways offset and the reference separation in lab notes or photos. Depth sets the size of the surface echo.
+- Analyze a return run with `--reverse` if one was recorded, then fit both passes together.
+- Confirm with lab staff that the pool holds seawater.
+- Check whether the device measurement and the acoustic path were at the same depth.
+- If a retest is possible, use a longer span, go out and back, measure depths and the reference separation, and record the transmit signal on the same clock.
 
 Keep raw data and filled logs under `data/`. Git ignores everything there except blank templates. Share recordings separately using storage approved by the lab.

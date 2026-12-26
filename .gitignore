@@ -1,6 +1,7 @@
 # Keep filled logs, recordings and profiler exports local.
 data/*
 !data/*_template.csv
+!data/forward_20261222_marks.csv
 *.wav
 *.flac
 *.mat
@@ -8,9 +9,10 @@ data/*
 *.npy
 *.npz
 
-# Only the reproducible example plot belongs in the README.
+# Only reproducible plots belong in the README.
 results/*
 !results/simulation.png
+!results/uncertainty.png
 
 .env
 .venv/
